@@ -139,10 +139,11 @@ public class MainActivity extends Activity {
             final String targetCscId = pendingCscId;
             final long startMs = callStartTime;
 
+            // Call Log update avvadaniki 3 seconds delay
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 int durationSec = fetchLastCallDuration(startMs);
                 lastCallResult = targetCscId + "|" + durationSec;
-            }, 1500);
+            }, 3000);
         }
     }
 
@@ -158,11 +159,16 @@ public class MainActivity extends Activity {
                 null, null,
                 CallLog.Calls.DATE + " DESC"
             );
-            if (cursor != null && cursor.moveToFirst()) {
-                long callDate = cursor.getLong(1);
-                int duration = cursor.getInt(0);
-                if (callDate >= (startMs - 5000)) {
-                    return duration;
+            if (cursor != null) {
+                int checked = 0;
+                while (cursor.moveToNext() && checked < 5) {
+                    checked++;
+                    int type = cursor.getInt(2);
+                    long callDate = cursor.getLong(1);
+                    int duration = cursor.getInt(0);
+                    if (type == CallLog.Calls.OUTGOING_TYPE && callDate >= (startMs - 10000)) {
+                        return duration;
+                    }
                 }
             }
         } catch (Exception ignored) {
