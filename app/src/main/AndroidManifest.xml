@@ -11,6 +11,8 @@
     </queries>
 
     <application
+        android:icon="@drawable/csc_vle_logo"
+        android:roundIcon="@drawable/csc_vle_logo"
         android:allowBackup="true"
         android:label="CSC VLE Follow-up"
         android:usesCleartextTraffic="true"
