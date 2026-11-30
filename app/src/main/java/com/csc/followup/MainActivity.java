@@ -2,16 +2,10 @@ package com.csc.followup;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.provider.CallLog;
-import android.telephony.TelephonyManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -25,17 +19,12 @@ public class MainActivity extends Activity {
 
     private static final String APP_URL = "https://script.google.com/macros/s/AKfycbw7Fur23AK8EUPChJzkRy60-8hxipzcSBMF2TsdUnB1SCzphg6nGCtHGybJF4uNluqo/exec";
     private WebView webView;
-    private String pendingCscId = "";
-    private long callStartTime = 0;
-    private boolean waitingForCallEnd = false;
-    private String lastCallResult = "";
-    private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        requestRequiredPermissions();
+        requestCallPermission();
 
         webView = new WebView(this);
         setContentView(webView);
@@ -95,16 +84,9 @@ public class MainActivity extends Activity {
         webView.loadUrl(APP_URL);
     }
 
-    private void requestRequiredPermissions() {
-        String[] perms = new String[]{
-            Manifest.permission.CALL_PHONE,
-            Manifest.permission.READ_CALL_LOG,
-            Manifest.permission.READ_PHONE_STATE
-        };
-        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(perms, 101);
+    private void requestCallPermission() {
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 101);
         }
     }
 
@@ -113,70 +95,15 @@ public class MainActivity extends Activity {
         public void makeDirectCall(String mobile, String cscId) {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-                    requestRequiredPermissions();
-                    Toast.makeText(MainActivity.this, "Call Permission Allow చేయండి!", Toast.LENGTH_LONG).show();
+                    requestCallPermission();
+                    Toast.makeText(MainActivity.this, "దయచేసి Call Permission Allow చేయండి!", Toast.LENGTH_LONG).show();
                     return;
                 }
-                pendingCscId = cscId;
-                callStartTime = System.currentTimeMillis();
-                waitingForCallEnd = true;
-                lastCallResult = "";
-
                 Intent callIntent = new Intent(Intent.ACTION_CALL);
                 callIntent.setData(Uri.parse("tel:" + mobile));
                 startActivity(callIntent);
             });
         }
-
-        @JavascriptInterface
-        public String consumeCallResult() {
-            String res = lastCallResult;
-            lastCallResult = "";
-            return res;
-        }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (waitingForCallEnd) {
-            waitingForCallEnd = false;
-            final String targetCscId = pendingCscId;
-
-            handler.postDelayed(() -> {
-                int durationSec = fetchLatestCallLog();
-                lastCallResult = targetCscId + "|" + durationSec;
-            }, 3000);
-        }
-    }
-
-    private int fetchLatestCallLog() {
-        if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "DEBUG: NO_CALL_LOG_PERM", Toast.LENGTH_LONG).show();
-            return 0;
-        }
-        Cursor cursor = null;
-        try {
-            cursor = getContentResolver().query(
-                CallLog.Calls.CONTENT_URI,
-                new String[]{CallLog.Calls.DURATION, CallLog.Calls.NUMBER},
-                null, null,
-                CallLog.Calls.DATE + " DESC"
-            );
-            if (cursor != null && cursor.moveToFirst()) {
-                int duration = cursor.getInt(0);
-                String num = cursor.getString(1);
-                Toast.makeText(this, "DEBUG: Dur=" + duration + "s | Num=" + num, Toast.LENGTH_LONG).show();
-                return duration;
-            } else {
-                Toast.makeText(this, "DEBUG: CALL_LOG_EMPTY", Toast.LENGTH_LONG).show();
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, "DEBUG ERR: " + e.getMessage(), Toast.LENGTH_LONG).show();
-        } finally {
-            if (cursor != null) cursor.close();
-        }
-        return 0;
     }
 
     @Override
