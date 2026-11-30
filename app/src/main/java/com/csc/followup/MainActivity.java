@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
                 if (url.startsWith("tel:")) {
-                    return true; // Direct Call JS dwara jarugutundi, dialer open avvakudadhu
+                    return true;
                 }
                 if (url.startsWith("whatsapp:") || url.contains("api.whatsapp.com") || url.contains("wa.me")) {
                     try {
@@ -67,6 +67,25 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.evaluateJavascript(
+                    "(function() { " +
+                    "var frames = document.getElementsByTagName('iframe'); " +
+                    "if (frames.length > 0) { " +
+                    "  frames[0].style.position = 'fixed'; " +
+                    "  frames[0].style.top = '0'; " +
+                    "  frames[0].style.left = '0'; " +
+                    "  frames[0].style.width = '100%'; " +
+                    "  frames[0].style.height = '100%'; " +
+                    "  frames[0].style.zIndex = '999999'; " +
+                    "  frames[0].style.border = 'none'; " +
+                    "} " +
+                    "})();", null
+                );
             }
         });
 
