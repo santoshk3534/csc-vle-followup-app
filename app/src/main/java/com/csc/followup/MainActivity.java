@@ -26,7 +26,6 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://script.google.com/macros/s/AKfycbw7Fur23AK8EUPChJzkRy60-8hxipzcSBMF2TsdUnB1SCzphg6nGCtHGybJF4uNluqo/exec";
     private WebView webView;
     private String pendingCscId = "";
-    private String pendingMobile = "";
     private long callStartTime = 0;
     private boolean waitingForCallEnd = false;
     private String lastCallResult = "";
@@ -115,11 +114,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
                     requestRequiredPermissions();
-                    Toast.makeText(MainActivity.this, "దయచేసి Call Permission Allow చేయండి!", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "Call Permission Allow చేయండి!", Toast.LENGTH_LONG).show();
                     return;
                 }
                 pendingCscId = cscId;
-                pendingMobile = mobile.replaceAll("\\D", "");
                 callStartTime = System.currentTimeMillis();
                 waitingForCallEnd = true;
                 lastCallResult = "";
@@ -142,74 +140,39 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (waitingForCallEnd) {
-            checkCallEndedAndFetch(0);
+            waitingForCallEnd = false;
+            final String targetCscId = pendingCscId;
+
+            handler.postDelayed(() -> {
+                int durationSec = fetchLatestCallLog();
+                lastCallResult = targetCscId + "|" + durationSec;
+            }, 3000);
         }
     }
 
-    private void checkCallEndedAndFetch(int attempts) {
-        if (!waitingForCallEnd) return;
-
-        // Call inka nadustunte (OFFHOOK/RINGING), cut ayye varaku wait chestundi
-        if (isCallActive() && attempts < 180) {
-            handler.postDelayed(() -> checkCallEndedAndFetch(attempts + 1), 2000);
-            return;
-        }
-
-        waitingForCallEnd = false;
-        final String targetCscId = pendingCscId;
-        final String targetMob = pendingMobile;
-        final long startMs = callStartTime;
-
-        // Call cut ayyaka 2.5 sec aagi Call Log nundi exact duration teeskuntundi
-        handler.postDelayed(() -> {
-            int durationSec = fetchLastCallDuration(startMs, targetMob);
-            lastCallResult = targetCscId + "|" + durationSec;
-        }, 2500);
-    }
-
-    private boolean isCallActive() {
-        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            return false;
-        }
-        try {
-            TelephonyManager tm = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
-            return tm != null && tm.getCallState() != TelephonyManager.CALL_STATE_IDLE;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private int fetchLastCallDuration(long startMs, String targetMob) {
+    private int fetchLatestCallLog() {
         if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "DEBUG: NO_CALL_LOG_PERM", Toast.LENGTH_LONG).show();
             return 0;
         }
-        String last10 = targetMob.length() >= 10 ? targetMob.substring(targetMob.length() - 10) : targetMob;
         Cursor cursor = null;
         try {
             cursor = getContentResolver().query(
                 CallLog.Calls.CONTENT_URI,
-                new String[]{CallLog.Calls.DURATION, CallLog.Calls.DATE, CallLog.Calls.TYPE, CallLog.Calls.NUMBER},
+                new String[]{CallLog.Calls.DURATION, CallLog.Calls.NUMBER},
                 null, null,
                 CallLog.Calls.DATE + " DESC"
             );
-            if (cursor != null) {
-                int checked = 0;
-                while (cursor.moveToNext() && checked < 10) {
-                    checked++;
-                    int type = cursor.getInt(2);
-                    long callDate = cursor.getLong(1);
-                    int duration = cursor.getInt(0);
-                    String num = cursor.getString(3);
-                    String cleanNum = num != null ? num.replaceAll("\\D", "") : "";
-
-                    if (type == CallLog.Calls.OUTGOING_TYPE && callDate >= (startMs - 15000)) {
-                        if (last10.isEmpty() || cleanNum.endsWith(last10)) {
-                            return duration;
-                        }
-                    }
-                }
+            if (cursor != null && cursor.moveToFirst()) {
+                int duration = cursor.getInt(0);
+                String num = cursor.getString(1);
+                Toast.makeText(this, "DEBUG: Dur=" + duration + "s | Num=" + num, Toast.LENGTH_LONG).show();
+                return duration;
+            } else {
+                Toast.makeText(this, "DEBUG: CALL_LOG_EMPTY", Toast.LENGTH_LONG).show();
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Toast.makeText(this, "DEBUG ERR: " + e.getMessage(), Toast.LENGTH_LONG).show();
         } finally {
             if (cursor != null) cursor.close();
         }
